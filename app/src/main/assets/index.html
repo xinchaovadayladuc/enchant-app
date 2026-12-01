@@ -63,7 +63,9 @@ canvas {
     bgColor: "60,140,255",
     life: 900,          // ms vệt sáng
     radius: 2.3,          // độ dày nét
-    sparkRate: 0.7,     // tia lửa ngẫu nhiên mỗi frame
+    driftX: 4,          // nền trôi ngang (px/giây, âm = sang trái, 0 = đứng yên)
+    driftY: 10,         // nền trôi dọc (px/giây, dương = đi xuống, âm = đi lên)
+    sparkRate: 2.5,     // số đốm sáng ngẫu nhiên mỗi frame (có thể >1, vd 2.5 = 2-3 đốm)
     glow: matchMedia("(pointer: coarse)").matches ? 6 : 14  // độ nhòe sáng (điện thoại để thấp cho đỡ tốn pin)
   };
   const PALETTE = [ // theo độ tươi: mới -> cũ
@@ -73,10 +75,8 @@ canvas {
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d", { alpha: false });
   const bgLayer = document.createElement("canvas");
-  let W, H, dpr, cols, rows, S = CFG.size;
+  let W, H, dpr, cols, rows, S = CFG.size, bgW, bgH;
   let expire, dur, fxGlyph, nextSwap, active;
-  let px = -999, py = -999, lastC = null, lastR = null;
-  const ripples = [];
 
   const rnd = s => s[Math.floor(Math.random() * s.length)];
 
@@ -94,10 +94,11 @@ canvas {
 
   // Lớp nền tĩnh vẽ một lần: mỗi ô có độ sáng riêng
   function buildBg() {
-    bgLayer.width = W * dpr; bgLayer.height = H * dpr;
+    bgW = cols * S; bgH = rows * S;
+    bgLayer.width = Math.round(bgW * dpr); bgLayer.height = Math.round(bgH * dpr);
     const b = bgLayer.getContext("2d");
-    b.setTransform(dpr, 0, 0, dpr, 0, 0);
-    b.fillStyle = CFG.bg; b.fillRect(0, 0, W, H);
+    b.setTransform(bgLayer.width / bgW, 0, 0, bgLayer.height / bgH, 0, 0);
+    b.fillStyle = CFG.bg; b.fillRect(0, 0, bgW, bgH);
     b.font = `${S * 0.68}px ${CFG.bgFont}`;
     b.textAlign = "center"; b.textBaseline = "middle";
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -106,63 +107,16 @@ canvas {
     }
   }
 
-  function light(c, r, ms) {
-    const now = performance.now(), R = CFG.radius, K = Math.ceil(R);
-    for (let dr = -K; dr <= K; dr++) for (let dc = -K; dc <= K; dc++) {
-      const dist = Math.hypot(dr, dc);
-      if (dist > R) continue;                       // nét tròn thay vì vuông
-      const nr = r + dr, nc = c + dc;
-      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-      const i = nr * cols + nc;
-      const d = ms * (1 - 0.5 * dist / R);          // tâm sáng lâu, rìa tắt nhanh
-      if (now + d > expire[i]) { expire[i] = now + d; dur[i] = d; }
-    }
-  }
-
-  function line(c0, r0, c1, r1) {
-    const dx = Math.abs(c1 - c0), dy = Math.abs(r1 - r0);
-    const sx = c0 < c1 ? 1 : -1, sy = r0 < r1 ? 1 : -1;
-    let err = dx - dy;
-    for (;;) {
-      light(c0, r0, CFG.life);
-      if (c0 === c1 && r0 === r1) break;
-      const e2 = 2 * err;
-      if (e2 > -dy) { err -= dy; c0 += sx; }
-      if (e2 < dx) { err += dx; r0 += sy; }
-    }
-  }
-
-  function onMove(e) {
-    px = e.clientX; py = e.clientY;
-    const c = Math.floor(px / S), r = Math.floor(py / S);
-    if (lastC !== null && Math.hypot(c - lastC, r - lastR) < 60) line(lastC, lastR, c, r);
-    else light(c, r, CFG.life);
-    lastC = c; lastR = r;
-  }
-
-  addEventListener("pointermove", onMove);
-  addEventListener("pointerdown", e => {
-    onMove(e);
-    ripples.push({ c: Math.floor(e.clientX / S), r: Math.floor(e.clientY / S), t: performance.now() });
-  });
-  addEventListener("pointerleave", () => { lastC = lastR = null; });
-  addEventListener("pointerup", e => { if (e.pointerType === "touch") lastC = lastR = null; });
   addEventListener("resize", resize);
 
-  function stepRipples(now) {
-    for (let k = ripples.length - 1; k >= 0; k--) {
-      const rp = ripples[k], rad = (now - rp.t) / 28;
-      if (rad > 26) { ripples.splice(k, 1); continue; }
-      const steps = Math.max(12, Math.floor(rad * 6));
-      for (let a = 0; a < steps; a++) {
-        const t = (a / steps) * Math.PI * 2;
-        const c = Math.round(rp.c + Math.cos(t) * rad), r = Math.round(rp.r + Math.sin(t) * rad * 0.9);
-        if (r >= 0 && r < rows && c >= 0 && c < cols) {
-          const i = r * cols + c, d = 520;
-          expire[i] = now + d; dur[i] = d;
-        }
-      }
-    }
+  // Nền trôi nhẹ: lớp nền được lát lặp lại và dịch chậm theo thời gian
+  function drawBg(now) {
+    const ox = (((now * CFG.driftX / 1000) % bgW) + bgW) % bgW;
+    const oy = (((now * CFG.driftY / 1000) % bgH) + bgH) % bgH;
+    const sx = Math.round(ox * dpr) / dpr, sy = Math.round(oy * dpr) / dpr; // làm tròn theo pixel thật để chữ không bị nhoè
+    for (let x = sx - bgW; x < W; x += bgW)
+      for (let y = sy - bgH; y < H; y += bgH)
+        ctx.drawImage(bgLayer, x, y, bgW, bgH);
   }
 
   function colorFor(t) { for (const [th, col] of PALETTE) if (t >= th) return col; return PALETTE[3][1]; }
@@ -170,14 +124,14 @@ canvas {
   function frame(now) {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     ctx.shadowBlur = 0;
-    ctx.drawImage(bgLayer, 0, 0, W, H);
+    drawBg(now);
 
     // tia lửa ngẫu nhiên khi rảnh
-    if (Math.random() < CFG.sparkRate) {
+    let sparks = Math.floor(CFG.sparkRate) + (Math.random() < CFG.sparkRate % 1 ? 1 : 0);
+    while (sparks-- > 0) {
       const i = Math.floor(Math.random() * expire.length), d = 500 + Math.random() * 600;
       if (expire[i] < now) { expire[i] = now + d; dur[i] = d; }
     }
-    stepRipples(now);
 
     // gom các ô đang sáng
     let n = 0;
