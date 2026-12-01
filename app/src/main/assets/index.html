@@ -75,7 +75,7 @@ canvas {
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d", { alpha: false });
   const bgLayer = document.createElement("canvas");
-  let W, H, dpr, cols, rows, S = CFG.size, bgW, bgH;
+  let W, H, dpr, cols, rows, S = CFG.size, bgW, bgH, offX = 0, offY = 0;
   let expire, dur, fxGlyph, nextSwap, active;
 
   const rnd = s => s[Math.floor(Math.random() * s.length)];
@@ -113,9 +113,10 @@ canvas {
   function drawBg(now) {
     const ox = (((now * CFG.driftX / 1000) % bgW) + bgW) % bgW;
     const oy = (((now * CFG.driftY / 1000) % bgH) + bgH) % bgH;
-    const sx = Math.round(ox * dpr) / dpr, sy = Math.round(oy * dpr) / dpr; // làm tròn theo pixel thật để chữ không bị nhoè
-    for (let x = sx - bgW; x < W; x += bgW)
-      for (let y = sy - bgH; y < H; y += bgH)
+    // làm tròn theo pixel thật để chữ không bị nhoè; chữ sáng dùng chính độ lệch này nên dính liền với ô nền
+    offX = Math.round(ox * dpr) / dpr; offY = Math.round(oy * dpr) / dpr;
+    for (let x = offX - bgW; x < W; x += bgW)
+      for (let y = offY - bgH; y < H; y += bgH)
         ctx.drawImage(bgLayer, x, y, bgW, bgH);
   }
 
@@ -143,7 +144,12 @@ canvas {
       const i = active[k], t = (expire[i] - now) / dur[i];
       const c = i % cols, r = (i - c) / cols;
       ctx.globalAlpha = Math.min(1, t * 2.5);
-      ctx.beginPath(); ctx.arc((c + .5) * S, (r + .5) * S, S * 0.66, 0, 6.2832); ctx.fill();
+      const bx = (c + .5) * S + offX, by = (r + .5) * S + offY;
+      for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) {   // ô trôi qua mép thì hiện ở cả hai phía
+        const x = bx - a * bgW, y = by - b2 * bgH;
+        if (x < -S || x > W + S || y < -S || y > H + S) continue;
+        ctx.beginPath(); ctx.arc(x, y, S * 0.66, 0, 6.2832); ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -158,7 +164,12 @@ canvas {
       ctx.globalAlpha = Math.min(1, t * 1.6);
       ctx.shadowBlur = t > 0.5 ? CFG.glow : 0;
       ctx.fillStyle = colorFor(t);
-      ctx.fillText(fxGlyph[i], (c + .5) * S, (r + .5) * S);
+      const bx = (c + .5) * S + offX, by = (r + .5) * S + offY;
+      for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) {
+        const x = bx - a * bgW, y = by - b2 * bgH;
+        if (x < -S || x > W + S || y < -S || y > H + S) continue;
+        ctx.fillText(fxGlyph[i], x, y);
+      }
     }
     ctx.shadowBlur = 0; ctx.globalAlpha = 1;
     requestAnimationFrame(frame);
