@@ -38,12 +38,12 @@ canvas {
 </head>
 <body>
 <script>
-/* Dự phòng cho live wallpaper: nếu rAF gốc không chạy thì dùng timer ~20fps */
+/* Dự phòng cho live wallpaper: nếu rAF gốc không chạy thì dùng timer ~60fps */
 (function () {
   var raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = function (cb) {
     var done = false;
-    var id = setTimeout(function () { if (!done) { done = true; cb(performance.now()); } }, 50);
+    var id = setTimeout(function () { if (!done) { done = true; cb(performance.now()); } }, 16);
     raf(function (t) { if (!done) { done = true; clearTimeout(id); cb(t); } });
     return id;
   };

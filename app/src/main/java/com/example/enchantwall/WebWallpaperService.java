@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
 import android.view.View;
@@ -17,7 +18,8 @@ import android.webkit.WebView;
  */
 public class WebWallpaperService extends WallpaperService {
 
-    private static final int FPS = 60;   // tăng lên 60 mượt hơn nhưng tốn pin hơn
+    private static final int FPS = 60;   // giảm xuống 30 nếu muốn đỡ tốn pin
+    private static final long FRAME_MS = 1000L / FPS;
     private static final String PAGE = "file:///android_asset/index.html";
 
     @Override
@@ -32,12 +34,19 @@ public class WebWallpaperService extends WallpaperService {
         private int width = 0;
         private int height = 0;
 
+        private long nextFrameAt = 0;
+
+        // Vẽ theo nhịp cố định: thời gian vẽ mỗi khung được trừ vào thời gian chờ,
+        // nên máy nhanh thì đạt đúng FPS, máy chậm thì vẽ liên tục hết mức có thể
         private final Runnable drawLoop = new Runnable() {
             @Override
             public void run() {
                 drawFrame();
                 if (visible) {
-                    handler.postDelayed(this, 1000 / FPS);
+                    nextFrameAt += FRAME_MS;
+                    long now = SystemClock.uptimeMillis();
+                    if (nextFrameAt < now) nextFrameAt = now;
+                    handler.postAtTime(this, nextFrameAt);
                 }
             }
         };
@@ -86,6 +95,7 @@ public class WebWallpaperService extends WallpaperService {
                 webView.onResume();
                 webView.resumeTimers();
                 webView.dispatchWindowVisibilityChanged(View.VISIBLE);
+                nextFrameAt = SystemClock.uptimeMillis();
                 handler.post(drawLoop);
             } else {
                 // Tắt màn hình / mở app khác thì dừng hẳn cho đỡ tốn pin
