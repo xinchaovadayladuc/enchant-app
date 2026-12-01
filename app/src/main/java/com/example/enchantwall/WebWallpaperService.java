@@ -1,14 +1,10 @@
 package com.example.enchantwall;
 
-import android.app.WallpaperManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
-import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.View.MeasureSpec;
@@ -21,7 +17,7 @@ import android.webkit.WebView;
  */
 public class WebWallpaperService extends WallpaperService {
 
-    private static final int FPS = 60;   // tăng lên 60 mượt hơn nhưng tốn pin hơn
+    private static final int FPS = 30;   // tăng lên 60 mượt hơn nhưng tốn pin hơn
     private static final String PAGE = "file:///android_asset/index.html";
 
     @Override
@@ -49,7 +45,7 @@ public class WebWallpaperService extends WallpaperService {
         @Override
         public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
-            setTouchEventsEnabled(true);
+            setTouchEventsEnabled(false);
 
             webView = new WebView(getApplicationContext());
             WebSettings s = webView.getSettings();
@@ -136,31 +132,6 @@ public class WebWallpaperService extends WallpaperService {
                     }
                 }
             }
-        }
-
-        // Chạm trực tiếp vào hình nền (tuỳ launcher có chuyển tiếp hay không)
-        @Override
-        public void onTouchEvent(MotionEvent event) {
-            if (webView != null) {
-                webView.dispatchTouchEvent(event);
-            }
-            super.onTouchEvent(event);
-        }
-
-        // Nhiều launcher chỉ gửi "chạm nhẹ" (tap) xuống hình nền
-        @Override
-        public Bundle onCommand(String action, int x, int y, int z, Bundle extras,
-                                boolean resultRequested) {
-            if (WallpaperManager.COMMAND_TAP.equals(action) && webView != null) {
-                long t = SystemClock.uptimeMillis();
-                MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
-                MotionEvent up = MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, x, y, 0);
-                webView.dispatchTouchEvent(down);
-                webView.dispatchTouchEvent(up);
-                down.recycle();
-                up.recycle();
-            }
-            return super.onCommand(action, x, y, z, extras, resultRequested);
         }
     }
 }
