@@ -17,7 +17,7 @@ import android.webkit.WebView;
  */
 public class WebWallpaperService extends WallpaperService {
 
-    private static final int FPS = 30;   // tăng lên 60 mượt hơn nhưng tốn pin hơn
+    private static final int FPS = 60;   // tăng lên 60 mượt hơn nhưng tốn pin hơn
     private static final String PAGE = "file:///android_asset/index.html";
 
     @Override
